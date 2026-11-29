@@ -632,14 +632,21 @@ def test_no_voice_is_added_with_the_demo_voice_off(voice_on, monkeypatch, missin
     assert _fork(_template_db(), monkeypatch).get("voice_config") is None
 
 
-def test_the_test_panel_links_to_the_call_only_for_a_voice_agent_in_the_demo():
+def test_the_test_panel_calls_only_a_voice_agent_in_the_demo():
+    """The Test agent panel places the call itself (no link away to the Voice
+    tab), and only for a voice-enabled agent while the demo's voice is on."""
     from pathlib import Path
 
-    src = (Path(__file__).resolve().parents[2] / "admin" / "templates" / "agent_detail.html").read_text()
-    assert "call_href:" in src and "#voice-call" in src
+    root = Path(__file__).resolve().parents[2]
+    src = (root / "admin" / "templates" / "agent_detail.html").read_text()
+    assert "call_href" not in src and "#voice-call" not in src
     assert "_dc.enabled and _dc.voice and (active_profile.voice_config or {}).get('enabled')" in src
-    js = (Path(__file__).resolve().parents[2] / "admin" / "static" / "test-chat.js").read_text()
-    assert 'cfg.call_href.indexOf("/admin/") === 0' in js
+    assert "'/v1/agents/' ~ active_profile.slug ~ '/voice'" in src
+    # The call's client and transcript load before the panel, only when it can call.
+    vc = src.index("{% if _vc %}")
+    assert vc < src.index("/static/shared/voice-live.js") < src.index("/admin/static/voice-call.js") < src.index("/admin/static/test-chat.js")
+    js = (root / "admin" / "static" / "test-chat.js").read_text()
+    assert 'cfg.voice_call.path.indexOf("/v1/agents/") === 0' in js
 
 
 def test_the_portals_test_and_call_reach_an_agent_a_visitor_made(voice_on, monkeypatch):

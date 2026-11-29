@@ -298,7 +298,10 @@ uuid-stable tokens + a portal rename-scan are a documented future refinement.
 
 **Test agent** — when the active profile has an `endpoint_path`, the header **Test** button (or `?test=1`, the list row menu's "Test in chat") opens a
 bottom-right chat drawer (the floating "Test agent" launcher still works) that streams real turns against that endpoint (on an endpoint scoped
-to a business, pick one first; the operator's JWT is embedded). Assistant replies render as **markdown**
+to a business, pick one first; the operator's JWT is embedded). In the public demo with voice on, a voice-enabled
+custom agent's drawer also has **Call** in its header: the call runs in the drawer (`static/shared/voice-live.js`, the
+same `WS /v1/agents/{slug}/voice` and `auth` frame as the Voice tab's Call), with the transcript as a block in the
+conversation, **Mute** and **End call** in place of the composer. Closing the drawer or leaving the page hangs up. Assistant replies render as **markdown**
 (marked + DOMPurify, the same renderer as transcripts); user input stays plain
 text. The widget's styling is built from the portal's semantic tokens, so it
 follows the light/dark theme. It posts to the endpoint **same-origin**, so
