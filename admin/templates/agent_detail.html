@@ -71,12 +71,17 @@
     state_token: {{ _tc.state_token | tojson }},
     // Answer as THIS profile (a draft copy, a specialist) — X-WAJ-Profile-Id.
     pin_profile: true,
-    {# The public demo with its voice on: a voice-enabled agent's Call (Voice tab), linked from the panel. #}
+    {# The public demo with its voice on: a voice-enabled agent's call runs inside this panel. #}
     {% set _dc = demo_chrome() %}
-    call_href: {{ ('/admin/agents/' ~ active_profile.profile_id ~ '/voice?env=' ~ current_env ~ '#voice-call') | tojson
-                  if (_dc.enabled and _dc.voice and (active_profile.voice_config or {}).get('enabled') and active_profile.agent_kind == 'custom') else 'null' }},
+    {% set _vc = (_dc.enabled and _dc.voice and (active_profile.voice_config or {}).get('enabled') and active_profile.agent_kind == 'custom' and active_profile.slug) %}
+    voice_call: {{ ({'path': '/v1/agents/' ~ active_profile.slug ~ '/voice', 'profile_id': active_profile.profile_id} if _vc else None) | tojson }},
   };
 </script>
+{% if _vc %}
+{# The call's client and transcript renderer; voice-call.js only exports VoiceCallTranscript here (no Voice tab config on this page). #}
+<script src="/static/shared/voice-live.js?v={{ asset_version }}" defer></script>
+<script src="/admin/static/voice-call.js?v={{ asset_version }}" defer></script>
+{% endif %}
 <script src="/admin/static/test-chat.js?v={{ asset_version }}" defer></script>
 {% endif %}
 <script src="/admin/static/agents.js?v={{ asset_version }}" defer></script>

@@ -80,13 +80,18 @@
     '    <span class="waj-tc-title-name"></span>',
     '  </div>',
     '  <span class="waj-tc-head-actions">',
-    '    <a class="waj-tc-call" hidden>Call</a>',
+    '    <button type="button" class="waj-tc-call" hidden>Call</button>',
     '    <button type="button" class="waj-tc-close" aria-label="Close">×</button>',
     '  </span>',
     '</header>',
     ctxbarHtml,
     cfg.pin_profile ? '<div class="waj-tc-ctxbar"><span class="waj-tc-ctxbar-label waj-tc-answering"></span></div>' : '',
     '<div class="waj-tc-messages" aria-live="polite"></div>',
+    '<div class="waj-tc-callbar" hidden>',
+    '  <span class="waj-tc-callbar-status" role="status"></span>',
+    '  <button type="button" class="waj-tc-mute" aria-pressed="false">Mute</button>',
+    '  <button type="button" class="waj-tc-hangup">End call</button>',
+    '</div>',
     '<form class="waj-tc-composer">',
     '  <textarea class="waj-tc-input" rows="2" placeholder="Send a message…" data-tour="test-input"></textarea>',
     '  <button type="submit" class="waj-tc-send" aria-label="Send">Send</button>',
@@ -97,13 +102,22 @@
 
   var titleEl = panel.querySelector(".waj-tc-title-name");
   var closeBtn = panel.querySelector(".waj-tc-close");
-  // A voice-enabled agent (the public demo gives every agent a voice): the
-  // Voice tab's Call, one click away. Only a same-portal path is used.
-  var callLink = panel.querySelector(".waj-tc-call");
-  if (typeof cfg.call_href === "string" && cfg.call_href.indexOf("/admin/") === 0) {
-    callLink.href = cfg.call_href;
-    callLink.title = "Talk to this agent with your microphone";
-    callLink.hidden = false;
+  // A voice-enabled agent (the public demo gives every agent a voice): its
+  // call runs right here, in this panel, on the shared duplex client
+  // (static/shared/voice-live.js) — the same socket and protocol as the Voice
+  // tab's Call. Only a same-origin agent voice address is used.
+  var callBtn = panel.querySelector(".waj-tc-call");
+  var callBar = panel.querySelector(".waj-tc-callbar");
+  var callStatusEl = panel.querySelector(".waj-tc-callbar-status");
+  var muteBtn = panel.querySelector(".waj-tc-mute");
+  var hangupBtn = panel.querySelector(".waj-tc-hangup");
+  var voiceCall = cfg.voice_call && typeof cfg.voice_call.path === "string" &&
+    cfg.voice_call.path.indexOf("/v1/agents/") === 0 ? cfg.voice_call : null;
+  var callClient = null;
+  var callMuted = false;
+  if (voiceCall && window.VoiceLiveClient) {
+    callBtn.title = "Talk to this agent with your microphone";
+    callBtn.hidden = false;
   }
   var bizInput = panel.querySelector(".waj-tc-business");
   var messagesEl = panel.querySelector(".waj-tc-messages");
@@ -167,6 +181,16 @@
   // --- Events -------------------------------------------------------------
   launcher.addEventListener("click", function () { setOpen(true); });
   closeBtn.addEventListener("click", function () { setOpen(false); });
+  callBtn.addEventListener("click", startCall);
+  hangupBtn.addEventListener("click", function () { endCall("Call ended."); });
+  muteBtn.addEventListener("click", function () {
+    callMuted = !callMuted;
+    if (callClient) callClient.setMuted(callMuted);
+    muteBtn.textContent = callMuted ? "Muted" : "Mute";
+    muteBtn.setAttribute("aria-pressed", callMuted ? "true" : "false");
+  });
+  // A call never outlives the page: no live microphone left behind.
+  window.addEventListener("pagehide", function () { endCall(""); });
   bizInput.addEventListener("change", function () {
     state.business_id = bizInput.value.trim();
     saveState();
@@ -202,6 +226,8 @@
   }
 
   function setOpen(open) {
+    // Closing the panel hangs up: a call is never left running out of sight.
+    if (!open) endCall("Call ended.");
     state.open = !!open;
     saveState();
     panel.classList.toggle("waj-tc-open", state.open);
@@ -209,6 +235,81 @@
     if (state.open) {
       setTimeout(function () { inputEl.focus(); }, 50);
     }
+  }
+
+  // --- Voice call -----------------------------------------------------------
+  function setCallStatus(text) { callStatusEl.textContent = text || ""; }
+
+  function callUi(on) {
+    callBar.hidden = !on;
+    composer.hidden = on;
+    callBtn.hidden = on || !(voiceCall && window.VoiceLiveClient);
+  }
+
+  function startCall() {
+    if (callClient || !voiceCall || !window.VoiceLiveClient) return;
+    var scheme = window.location.protocol === "https:" ? "wss://" : "ws://";
+    var url = scheme + window.location.host + voiceCall.path;
+    if (voiceCall.profile_id) url += "?profileId=" + encodeURIComponent(voiceCall.profile_id);
+    // Each call is its own block in the conversation, transcript inside it.
+    var block = document.createElement("div");
+    block.className = "waj-tc-callblock";
+    var label = document.createElement("div");
+    label.className = "waj-tc-callblock-label";
+    label.textContent = "Voice call";
+    var log = document.createElement("div");
+    log.className = "waj-tc-callblock-log";
+    block.appendChild(label);
+    block.appendChild(log);
+    messagesEl.appendChild(block);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    var transcript = window.VoiceCallTranscript ? window.VoiceCallTranscript(log) : null;
+    callMuted = false;
+    muteBtn.textContent = "Mute";
+    muteBtn.setAttribute("aria-pressed", "false");
+    var client = new window.VoiceLiveClient({
+      url: url,
+      auth: { type: "auth", token: cfg.user_token },
+      onState: function (st) {
+        if (client !== callClient) return;
+        if (st === "connecting") setCallStatus("Connecting…");
+        else if (st === "listening") setCallStatus("On the call. Speak now.");
+        else if (st === "closed") endCall(null);
+      },
+      onEvent: function (frame) {
+        if (client !== callClient) return;
+        if (frame.type === "error") setCallStatus(frame.message || "The call failed.");
+        else if (transcript) {
+          transcript.handle(frame);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+      },
+    });
+    callClient = client;
+    callUi(true);
+    setCallStatus("Connecting…");
+    client.connect();
+  }
+
+  // `note` is what the block ends on: null keeps the socket's own message
+  // (an error says why the call was refused), "" says nothing.
+  function endCall(note) {
+    var client = callClient;
+    if (!client) return;
+    callClient = null;
+    try { client.disconnect(); } catch (e) { /* already closed */ }
+    var last = callStatusEl.textContent;
+    callUi(false);
+    var blocks = messagesEl.querySelectorAll(".waj-tc-callblock");
+    var block = blocks.length ? blocks[blocks.length - 1] : null;
+    var text = note === null ? (/^(Connecting|On the call)/.test(last) ? "Call ended." : last) : note;
+    if (block && text) {
+      var end = document.createElement("div");
+      end.className = "waj-tc-callblock-end";
+      end.textContent = text;
+      block.appendChild(end);
+    }
+    setCallStatus("");
   }
 
   function setStatus(msg, variant) {
@@ -427,7 +528,7 @@
       ".waj-tc-title-eyebrow{font-size:9.5px;font-weight:700;letter-spacing:1.4px;color:var(--accent,#006A6A);background:var(--surface,#fff);border:1px solid var(--border-strong,#B7DCD7);border-radius:999px;padding:1px 6px;}",
       ".waj-tc-title-name{font-size:12px;font-weight:600;color:var(--fg-1,#1B1C17);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".waj-tc-head-actions{display:flex;align-items:center;gap:6px;}",
-      ".waj-tc-call{font-size:12px;font-weight:600;color:var(--accent,#006A6A);border:1px solid var(--border-strong,#B7DCD7);border-radius:999px;padding:2px 10px;text-decoration:none;background:var(--surface,#fff);}",
+      ".waj-tc-call{font-size:12px;font-weight:600;font-family:inherit;color:var(--accent,#006A6A);border:1px solid var(--border-strong,#B7DCD7);border-radius:999px;padding:2px 10px;cursor:pointer;background:var(--surface,#fff);}",
       ".waj-tc-call[hidden]{display:none;}",
       ".waj-tc-call:hover{background:var(--surface-sunken,#F3F4F6);}",
       ".waj-tc-close{background:transparent;border:0;color:var(--fg-2,#787771);font-size:20px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:6px;}",
@@ -455,6 +556,16 @@
       ".waj-tc-input:focus{border-color:var(--accent,#006A6A);box-shadow:0 0 0 2px var(--accent-soft,rgba(0,106,106,0.15));}",
       ".waj-tc-send{background:var(--accent,#006A6A);color:var(--accent-fg,#fff);border:0;border-radius:8px;padding:0 14px;font-weight:600;font-size:12px;cursor:pointer;}",
       ".waj-tc-send:disabled{opacity:0.6;cursor:wait;}",
+      ".waj-tc-callbar{display:flex;align-items:center;gap:6px;padding:8px;border-top:1px solid var(--border,#E5E7EB);background:var(--surface,#fff);}",
+      ".waj-tc-callbar[hidden],.waj-tc-composer[hidden]{display:none;}",
+      ".waj-tc-callbar-status{flex:1;font-size:12px;color:var(--fg-2,#5F5E57);}",
+      ".waj-tc-mute,.waj-tc-hangup{border-radius:8px;padding:6px 12px;font-weight:600;font-size:12px;font-family:inherit;cursor:pointer;}",
+      ".waj-tc-mute{background:var(--surface,#fff);color:var(--accent,#006A6A);border:1px solid var(--border-strong,#B7DCD7);}",
+      ".waj-tc-mute[aria-pressed=true]{background:var(--accent,#006A6A);color:var(--accent-fg,#fff);}",
+      ".waj-tc-hangup{background:var(--error,#DC2626);color:var(--accent-fg,#fff);border:0;}",
+      ".waj-tc-callblock{border:1px solid var(--border,#E5E7EB);border-radius:12px;padding:8px 12px;background:var(--surface,#fff);color:var(--fg-1,#1B1C17);font-size:12px;}",
+      ".waj-tc-callblock-label{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--accent,#006A6A);margin-bottom:4px;}",
+      ".waj-tc-callblock-end{font-size:11px;color:var(--fg-3,#92918A);margin-top:4px;}",
       ".waj-tc-status{padding:4px 14px;font-size:10px;color:var(--fg-3,#92918A);min-height:16px;border-top:1px solid var(--border,#E5E7EB);background:var(--surface,#fff);}",
       ".waj-tc-status-ok{color:var(--success,#16A34A);}",
       ".waj-tc-status-err{color:var(--error,#DC2626);}",

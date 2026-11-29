@@ -153,7 +153,7 @@ IT helpdesk (the Billing helper is a specialist callers do not reach), so a visi
 open an agent's Voice tab and press **Call** with nothing to set up. The banner and the
 entry page link to the Support desk's (`/admin/demo/call`). An agent a visitor makes
 (from a template, as a draft copy or with Build with AI) starts with the same voice
-settings, and its Test agent panel links to its call. Such an agent is also added to the
+settings, and its Test agent panel places the call itself (**Call** in the panel's header). Such an agent is also added to the
 *Northwind website* channel's agents: the portal is served from that channel's address,
 so without it the agent's Test chat and Call were refused. Visitors can turn voice off, or
 change it, on the Voice tab.

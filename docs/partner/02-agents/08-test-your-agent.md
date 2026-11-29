@@ -16,6 +16,16 @@ The test chat lets you talk to an agent from inside the portal, exactly as a cus
 
 The test chat talks to the agent as it's set up right now: the instructions, tools and knowledge you last saved. If a version is pinned on the **Versions** tab, you're talking to the pinned version instead. See [Versions](06-versions.md).
 
+## Test it by voice
+
+In the public demo, an agent with voice turned on has **Call** at the top of the same test chat.
+
+1. Click **Call** and allow the microphone when your browser asks.
+2. Talk to the agent the way a customer would. What you both say appears in the chat as you speak.
+3. Use **Mute** to stop the agent hearing you, and **End call** to hang up. Closing the chat also ends the call.
+
+The call uses the voice settings on the agent's **Voice** tab. Demo calls are capped in length and number per day.
+
 ## What to check
 
 - **Does it follow the rules?** For example, it verifies the customer before sharing account details, and never makes up an amount.
