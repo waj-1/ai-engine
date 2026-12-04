@@ -118,3 +118,26 @@ def test_empty_os_env_falls_through_to_db(_clean_env):
         result = resolve_env("WAJ_RESOLVER_TEST_VAR")
 
     assert result == "from-db"
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (None, "staging"),
+        ("", "staging"),
+        ("production", "prod"),
+        ("prod", "prod"),
+        ("PRODUCTION", "prod"),
+        ("local", "staging"),
+        ("dev", "staging"),
+        ("development", "staging"),
+        ("staging", "staging"),
+    ],
+)
+def test_current_environment_defaults(_clean_env, value, expected):
+    """Pin the ENVIRONMENT mapping: unset, local and dev give staging; production gives prod."""
+    if value is not None:
+        os.environ["ENVIRONMENT"] = value
+    from core.env_resolver import _current_environment
+
+    assert _current_environment() == expected
