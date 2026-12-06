@@ -41,9 +41,12 @@ logger = logging.getLogger(__name__)
 
 
 def _current_environment() -> str:
-    """Mirror the convention used elsewhere in ai_agent: ENVIRONMENT env
-    var, falling back to 'dev'. Values are normalised to lowercase and
-    mapped to the agent_environment enum (``dev``/``staging``/``prod``).
+    """Return the current agent environment from the ``ENVIRONMENT`` env var.
+
+    The value is lowercased. ``production`` or ``prod`` maps to ``prod``;
+    every other value, including ``dev``, ``development``, ``local`` and an
+    unset or empty variable, maps to ``staging`` (the dev environment was
+    retired). This function never returns ``dev``.
     """
     raw = (os.getenv("ENVIRONMENT") or "staging").lower()
     if raw in ("production", "prod"):
