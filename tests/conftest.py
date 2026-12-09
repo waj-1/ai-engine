@@ -25,6 +25,17 @@ for _name in _scope_env_vars():
 # assert fail-closed behavior monkeypatch.delenv this explicitly.
 os.environ.setdefault("SUPABASE_JWT_SECRET", "test-secret")
 
+# The AI project's service client (core.auth.get_service_client) raises when
+# AI_SUPABASE_URL / AI_SUPABASE_SERVICE_KEY are unset, even where the code
+# path then never queries it — e.g. the voice handshake builds one before
+# hydrate_live_model() reads the realtime row frozen into the profile. CI sets
+# dummy values pointing at a dead port (.github/workflows/ai-agent-tests.yaml);
+# set the same here so a local run matches CI. A real access still fails
+# loudly (ConnectError). setdefault: a shell that sets them keeps its own, and
+# tests asserting the missing-env behaviour delenv explicitly.
+os.environ.setdefault("AI_SUPABASE_URL", "http://127.0.0.1:59999")
+os.environ.setdefault("AI_SUPABASE_SERVICE_KEY", "test-ai-service")
+
 import pytest
 import sys
 import jwt
