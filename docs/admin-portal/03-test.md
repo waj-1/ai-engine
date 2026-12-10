@@ -253,7 +253,8 @@ malformed suite id is a 404 page. All field names / POST contracts are unchanged
 Appends rows (no dedup). Recognised columns: id, category, question, expected_answer,
 expected_substrings (`;`-separated), locale, business_id, branch_id, customer_id and
 the other context record ids the suite editor offers. Missing ids are slugged from the question; redirects back
-with an "imported N" chip.
+with an "imported N" chip. A file with no `question` column, or one that is not UTF-8, gets a 400 and
+nothing is imported.
 
 **Backing tables** — `agent_eval_suites`, `agent_eval_runs`, `agent_models`,
 `agent_profiles`.
