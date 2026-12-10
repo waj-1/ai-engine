@@ -17,7 +17,7 @@ import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from core import chat_persistence
 from core.auth import authenticate_verified
@@ -40,7 +40,9 @@ async def _caller_user_id(authorization: Optional[str]) -> str:
 
 
 class RenameSessionRequest(BaseModel):
-    title: str
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str = Field(..., min_length=1, max_length=200, description="The new session title.")
 
 
 @router.get("/sessions")
