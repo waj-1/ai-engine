@@ -587,14 +587,28 @@ async def eval_suite_import_csv(
     raw = await csv_file.read()
     try:
         text = raw.decode("utf-8-sig")  # tolerate Excel BOM
-    except UnicodeDecodeError as exc:
+    except UnicodeDecodeError:
         raise HTTPException(
-            status_code=400, detail=f"CSV parse error: file is not UTF-8 ({exc})"
+            status_code=400,
+            detail=(
+                "The file is not UTF-8 text. Save it as CSV UTF-8 and "
+                "upload it again."
+            ),
         )
 
     rows: List[Dict[str, Any]] = []
     try:
         reader = csv.DictReader(io.StringIO(text))
+        # Without a `question` header every row would be skipped below and
+        # the upload would look like it worked.
+        if "question" not in (reader.fieldnames or []):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                "The CSV has no question column. Its first row must be a "
+                "header that includes question."
+            ),
+            )
         # DictReader rows are numbered from 2 if we count the header as
         # row 1, which matches what an operator sees in Excel.
         for row_num, raw_row in enumerate(reader, start=2):

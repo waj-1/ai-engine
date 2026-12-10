@@ -275,3 +275,61 @@ def test_csv_import_404_for_missing_suite():
         for p in patches:
             p.stop()
         app.dependency_overrides.pop(auth.require_superuser, None)
+
+
+def _post_import(content, fake):
+    """POST `content` to the import route with `fake` as the supabase client."""
+    from fastapi.testclient import TestClient
+    from admin import auth, eval_handlers
+    from main import app
+
+    def _fake_superuser():
+        return {"user_token": "x", "user_id": "u-1", "email": "a@b.c"}
+
+    app.dependency_overrides[auth.require_superuser] = _fake_superuser
+    patches = [
+        patch.object(eval_handlers, "get_service_client", return_value=fake),
+        patch.object(eval_handlers, "record_change"),
+    ]
+    for p in patches:
+        p.start()
+    try:
+        client = TestClient(app)
+        files = {"csv_file": ("scenarios.csv", content, "text/csv")}
+        return client.post(
+            "/admin/evals/suites/suite-1/import",
+            files=files,
+            follow_redirects=False,
+        )
+    finally:
+        for p in patches:
+            p.stop()
+        app.dependency_overrides.pop(auth.require_superuser, None)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "prompt,expected_answer\nWhat are your hours?,9 to 5\n",
+        "",
+    ],
+    ids=["wrong-header", "empty-file"],
+)
+def test_csv_import_400_when_question_column_missing(content):
+    fake = _FakeSuiteClient({"suite_id": "suite-1", "scenarios": []})
+    r = _post_import(content, fake)
+    assert r.status_code == 400, r.text[:400]
+    assert "question" in r.json()["error"]["message"]
+    assert fake.update_payload is None
+
+
+def test_csv_import_400_for_non_utf8_file_in_plain_language():
+    fake = _FakeSuiteClient({"suite_id": "suite-1", "scenarios": []})
+    # "café" in Latin-1: 0xe9 is not valid UTF-8.
+    r = _post_import("question\ncaf\xe9?\n".encode("latin-1"), fake)
+    assert r.status_code == 400, r.text[:400]
+    message = r.json()["error"]["message"]
+    assert "UTF-8" in message
+    assert "codec" not in message
+    assert "0xe9" not in message
+    assert fake.update_payload is None
