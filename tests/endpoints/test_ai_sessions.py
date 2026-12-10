@@ -119,6 +119,23 @@ def test_rename_session_returns_updated_session(client, auth):
     m.assert_awaited_once_with("s1", "test-user-123", "New")
 
 
+def test_rename_session_strips_the_title(client, auth):
+    with patch("endpoints.ai_sessions.chat_persistence.rename_session",
+               new=AsyncMock(return_value={"id": "s1", "title": "New"})) as m:
+        r = client.patch("/ai/sessions/s1", json={"title": "  New \n"}, headers=auth)
+    assert r.status_code == 200
+    m.assert_awaited_once_with("s1", "test-user-123", "New")
+
+
+@pytest.mark.parametrize("title", ["", "   ", "\n\t", "x" * 201])
+def test_rename_session_rejects_an_empty_or_over_long_title(client, auth, title):
+    with patch("endpoints.ai_sessions.chat_persistence.rename_session",
+               new=AsyncMock(return_value={"id": "s1", "title": title})) as m:
+        r = client.patch("/ai/sessions/s1", json={"title": title}, headers=auth)
+    assert r.status_code == 422
+    m.assert_not_awaited()
+
+
 def test_rename_session_404_when_missing(client, auth):
     with patch("endpoints.ai_sessions.chat_persistence.rename_session",
                new=AsyncMock(return_value=None)):
