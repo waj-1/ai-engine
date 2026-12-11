@@ -1,0 +1,4 @@
+# Development tools, installed by `make develop` on top of requirements.lock.
+# CI and the image do not install them.
+flake8==7.5.0  # make lint
+black==26.12.0  # make format

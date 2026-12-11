@@ -7,9 +7,9 @@ PY := $(shell [ -x venv/bin/python ] && echo venv/bin/python || echo python3)
 help: ## Show the available targets
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  %-14s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-develop: ## Create venv/ (Python 3.11) and install requirements.lock
+develop: ## Create venv/ (Python 3.11) and install requirements.lock and requirements-dev.txt
 	@[ -d venv ] || python3.11 -m venv venv
-	@venv/bin/pip install --upgrade pip && venv/bin/pip install -r requirements.lock
+	@venv/bin/pip install --upgrade pip && venv/bin/pip install -r requirements.lock -r requirements-dev.txt
 
 run: ## Run the engine on http://127.0.0.1:8000
 	@$(PY) main.py

@@ -126,7 +126,6 @@ async def _run(model: str, sentences: list[str], raw: bool) -> int:
         deadline = time.monotonic() + 90
 
         def _note(message) -> None:
-            nonlocal delivered
             sc = getattr(message, "server_content", None)
             if sc is not None:
                 otx = getattr(sc, "output_transcription", None)
